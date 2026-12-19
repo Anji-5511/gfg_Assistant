@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 300px; font: 13px/1.4 system-ui, sans-serif; margin: 12px; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    input[type=password] { width: 100%; box-sizing: border-box; padding: 6px; margin: 4px 0; }
+    button { padding: 7px 10px; margin: 4px 4px 4px 0; cursor: pointer; }
+    #msg { margin-top: 8px; color: #333; }
+    .note { color: #666; font-size: 12px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>GFG Practice Quiz Assistant</h1>
+
+  <label>Gemini API key</label>
+  <input type="password" id="key" placeholder="paste key, then Save">
+  <button id="save">Save key</button>
+  <div id="keystate"></div>
+
+  <hr>
+  <label><input type="checkbox" id="scroll" checked> Scroll to the next question automatically</label><br>
+  <button id="start">Start</button>
+  <button id="stop">Stop</button>
+  <div id="msg"></div>
+
+  <div class="note">
+    For learning on GFG practice quizzes only. It selects answers but never
+    submits. The AI can be wrong - check each answer.
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

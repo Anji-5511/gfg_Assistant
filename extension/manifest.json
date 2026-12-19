@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "GFG Practice Quiz Assistant",
+  "version": "1.0.0",
+  "description": "For learning on GeeksforGeeks PRACTICE quizzes: asks Gemini, selects the recommended option, scrolls on. Never submits.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://generativelanguage.googleapis.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.geeksforgeeks.org/quizzes/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "action": {
+    "default_title": "GFG Practice Quiz Assistant",
+    "default_popup": "popup.html"
+  }
+}

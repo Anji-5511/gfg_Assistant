@@ -1,0 +1,8 @@
+﻿venv/
+.pip-cache/
+__pycache__/
+chrome-profile/
+*.pyc
+*.old.zip
+*_dump.txt
+*_output.txt
