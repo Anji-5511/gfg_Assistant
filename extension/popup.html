@@ -1,34 +1,118 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <style>
-    body { width: 300px; font: 13px/1.4 system-ui, sans-serif; margin: 12px; }
-    h1 { font-size: 15px; margin: 0 0 8px; }
-    input[type=password] { width: 100%; box-sizing: border-box; padding: 6px; margin: 4px 0; }
-    button { padding: 7px 10px; margin: 4px 4px 4px 0; cursor: pointer; }
-    #msg { margin-top: 8px; color: #333; }
-    .note { color: #666; font-size: 12px; margin-top: 10px; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Page Assistant</title>
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <h1>GFG Practice Quiz Assistant</h1>
+<div id="app">
 
-  <label>Gemini API key</label>
-  <input type="password" id="key" placeholder="paste key, then Save">
-  <button id="save">Save key</button>
-  <div id="keystate"></div>
+  <header>
+    <div class="brand">AI Page Assistant</div>
+    <div class="status" aria-live="polite"><span id="dot" class="dot"></span><span id="statusText">Ready</span></div>
+    <button id="settingsBtn" class="small-btn" title="Settings">Settings</button>
+  </header>
 
-  <hr>
-  <label><input type="checkbox" id="scroll" checked> Scroll to the next question automatically</label><br>
-  <button id="start">Start</button>
-  <button id="stop">Stop</button>
-  <div id="msg"></div>
+  <section id="hero">
+    <button id="mainBtn" class="primary big" type="button">Start</button>
+    <div id="mainHint" class="muted small"></div>
+    <div id="pageLine" class="muted small"></div>
+  <section id="progress" class="card" hidden>
+    <div class="card-title" id="progressTitle">Working one by one</div>
+    <progress id="progressBar" value="0" max="1"></progress>
+    <div id="progressNow" class="small"></div>
+    <div id="progressLast" class="small muted"></div>
+  </section>
+  </section>
 
-  <div class="note">
-    For learning on GFG practice quizzes only. It selects answers but never
-    submits. The AI can be wrong - check each answer.
+  <div id="scroll">
+    <div id="pageError" class="error" hidden></div>
+    <div id="keyBanner" class="banner" hidden>Add your Gemini key to start. <button id="openSettings" class="link">Open settings</button></div>
+
+  <section id="pending" class="card confirm" hidden>
+    <div class="card-title">Do you want me to do this?</div>
+    <div id="pendingSummary"></div>
+    <div id="pendingWhy" class="muted small"></div>
+    <div id="pendingRisk" class="risk"></div>
+    <pre id="pendingCode" hidden></pre>
+    <div class="row">
+      <button id="approveBtn" class="primary">Yes</button>
+      <button id="rejectBtn">No</button>
+    </div>
+  </section>
+  <section id="plan" class="card" hidden>
+    <div class="card-title">Plan</div>
+    <ol id="planSteps"></ol>
+    <div class="row">
+      <button id="runPlan" class="primary">Start the plan</button>
+      <button id="replanBtn">Make a new plan</button>
+    </div>
+  </section>
+  <section id="gfgPanel" class="card" hidden>
+    <div class="card-title">GeeksforGeeks helper</div>
+    <div id="gfgQuiz" hidden>
+      <div class="row">
+        <button id="gfgAnalyse">Recommend the answer</button>
+      </div>
+      <label class="check"><input type="checkbox" id="gfgWatch"> Suggest answers as I scroll</label>
+    </div>
+    <div id="gfgProblem" hidden>
+      <div class="row">
+        <button id="gfgHintBtn">Give me a hint</button>
+      </div>
+      <label for="myCode" class="small muted">Or paste your own solution:</label>
+      <textarea id="myCode" rows="4" spellcheck="false" placeholder="Paste your code here..."></textarea>
+      <div class="row"><button id="gfgPasteBtn">Put my code in the editor</button></div>
+    </div>
+    <div class="muted small">Nothing is selected, inserted or submitted until you approve.</div>
+  </section>
+  <section id="quizPanel" class="card" hidden>
+    <div class="card-title">Quiz helper</div>
+    <div id="quizInfo" class="small muted"></div>
+    <div class="muted small">Press Start (top): it scrolls to each question and ticks the answer it recommends. It never presses Submit. Press Stop to cancel.</div>
+  </section>
+  <section id="settings" class="card" hidden>
+    <div class="card-title">Settings</div>
+    <label for="geminiKey">Gemini API key <span id="keyState" class="muted"></span></label>
+    <input id="geminiKey" type="password" autocomplete="off" placeholder="paste your key here">
+    <label class="check small"><input type="checkbox" id="remember"> Keep it on this computer (otherwise it is forgotten when Chrome closes)</label>
+
+    <details id="advanced">
+      <summary>Advanced: use my own backend</summary>
+      <label class="check"><input type="checkbox" id="useBackend"> Use the backend instead of the key above</label>
+      <label for="backendUrl">Backend address</label>
+      <input id="backendUrl" type="url" placeholder="http://localhost:8787">
+      <label for="backendToken">Access token <span id="tokenState" class="muted"></span></label>
+      <input id="backendToken" type="password" autocomplete="off" placeholder="paste token (only if changing)">
+    </details>
+
+    <div class="row">
+      <button id="saveSettings" class="primary">Save</button>
+      <button id="testBtn">Test</button>
+      <button id="forgetKey" class="link">Forget key</button>
+    </div>
+    <div id="settingsMsg" class="muted small"></div>
+  </section>
+
+    <div id="chatTitle" class="section-title">Conversation <button id="clearBtn" class="link" type="button">Clear</button></div>
+    <main id="chat" aria-live="polite"></main>
   </div>
-  <script src="popup.js"></script>
+
+  <div id="dock">
+    <div id="quick" class="chips"></div>
+    <form id="composer">
+      <textarea id="input" rows="2" placeholder="Ask about this page, or tell me what to do..." maxlength="4000"></textarea>
+      <button id="sendBtn" class="primary" type="submit">Send</button>
+    </form>
+    <footer>
+      <label class="check small"><input type="checkbox" id="taskMode"> Plan multi-step tasks</label>
+      <span class="muted tiny">AI can be wrong</span>
+    </footer>
+  </div>
+
+</div>
+<script src="popup.js"></script>
 </body>
 </html>

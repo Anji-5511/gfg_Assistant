@@ -6,3 +6,6 @@ chrome-profile/
 *.old.zip
 *_dump.txt
 *_output.txt
+
+backend/.env
+backend/node_modules/

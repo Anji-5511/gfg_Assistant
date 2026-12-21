@@ -1,19 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "GFG Practice Quiz Assistant",
-  "version": "1.0.0",
-  "description": "For learning on GeeksforGeeks PRACTICE quizzes: asks Gemini, selects the recommended option, scrolls on. Never submits.",
-  "permissions": ["storage", "activeTab"],
+  "name": "AI Page Assistant (with GFG Quiz Assistant)",
+  "version": "2.0.0",
+  "description": "Ask AI about the page you are on, get help with forms and multi-step tasks, and use the GFG practice helper. Works only on the tab you activate; asks before every action.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": ["https://generativelanguage.googleapis.com/*"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [
-    {
-      "matches": ["https://www.geeksforgeeks.org/quizzes/*"],
-      "js": ["content.js"]
-    }
-  ],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
   "action": {
-    "default_title": "GFG Practice Quiz Assistant",
+    "default_title": "AI Page Assistant",
     "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
   }
 }

@@ -1,0 +1,14 @@
+{
+  "name": "ai-page-assistant-backend",
+  "version": "1.0.0",
+  "description": "Tiny proxy that keeps the Gemini API key off the user's computer.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
