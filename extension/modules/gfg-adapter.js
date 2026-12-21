@@ -57,6 +57,23 @@
     return { ok: true, kind: null };
   }
 
+  // ------------------------------------------------ coding on ANY site (Monaco / Ace / CodeMirror / big text box)
+  const EDITOR_SEL = ".monaco-editor,.ace_editor,.CodeMirror,.cm-editor";
+  function codeBox() { // fallback: a large visible text area that looks like a code box
+    const D = AIA.detector;
+    return Array.from(document.querySelectorAll("textarea")).filter((t) =>
+      !t.closest("[data-aia-overlay]") && !D.isSensitiveField(t) && !t.readOnly && D.isVisible(t) &&
+      t.getBoundingClientRect().height >= 120 && t.getBoundingClientRect().width >= 250 &&
+      !/doubt|comment|feedback|message|search|inputarea/i.test((t.name || "") + " " + (t.id || "") + " " + (t.placeholder || "") + " " + (t.getAttribute("aria-label") || ""))
+    ).sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0] || null;
+  }
+  async function detectAny() {
+    const base = detect();
+    if (base.kind) return base;
+    if (document.querySelector(EDITOR_SEL) || codeBox()) return { ok: true, kind: "problem" };
+    return { ok: true, kind: null };
+  }
+
   // ------------------------------------------------ quiz: reading
   function cleanText(el) {
     if (!el) return "";
@@ -245,10 +262,16 @@
   };
 
   async function readProblem() {
-    const ed = await bridge("get");
-    if (!ed.ok) return ed;
+    let ed = await bridge("get");
+    let box = null;
+    if (!ed.ok) { // no known editor object: try a plain text box
+      box = codeBox();
+      if (!box) return ed;
+      ed = { ok: true, code: box.value, mode: "" };
+    }
     const el = document.querySelector('[class*="problems_problem_content"]');
-    const statement = el ? el.innerText.trim() : "";
+    // GeeksforGeeks has a dedicated statement box; on other sites the visible page text is the description
+    const statement = el ? el.innerText.trim() : (AIA.reader.read({ maxChars: 9000 }).text || "").trim();
     if (!statement) return { ok: false, error: "Could not find the problem statement on this page." };
     const key = (ed.mode || "").split("/").pop();
     return { ok: true, statement: AIA.reader.redact(statement.slice(0, 8000)), starter: ed.code.slice(0, 6000), output: readOutput(), language: LANGS[key] || key || "the language selected in the editor" };
@@ -256,7 +279,17 @@
 
   async function insertCode(code) {
     if (typeof code !== "string" || !code.trim() || code.length > 20000) return { ok: false, error: "No usable code to insert." };
-    const r = await bridge("set", { code });
+    let r = await bridge("set", { code });
+    if (!r.ok) {
+      const box = codeBox();
+      if (box) { // plain text box
+        box.focus();
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, code);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+        r = box.value === code ? { ok: true, persisted: true } : r;
+      }
+    }
     return r.ok ? { ok: true, message: "Code inserted in the editor (Ctrl+Z undoes it). Nothing was run or submitted." } : r;
   }
 
@@ -282,5 +315,63 @@
     fill: async () => ({ ok: false, error: "This quiz has no text boxes." })
   };
 
-  AIA.gfg = { detect, readQuestion, apply, startWatch, stopWatch, readProblem, insertCode, walker };
+  // ------------------------------------------------ auto-fix: react to the result of YOUR Compile & Run
+  // Polls the output panel. When it changes to something new and then stays still, it tells the
+  // worker "ok" or "fail". It never presses Compile & Run / Submit.
+  const fixw = { timer: null, base: "", pending: "", since: 0, busy: false, path: "" };
+  const BAD_RE = /(error|wrong answer|time limit|tle\b|runtime|exception|failed|segmentation|incorrect|cannot find symbol|not accepted)/i;
+  const GOOD_RE = /(problem solved successfully|all test cases passed|correct answer)/i;
+  const norm = (t) => String(t).replace(/\s+/g, " ").trim().toLowerCase();
+
+  /** "ok" | "fail" | null (nothing to judge yet). "Compilation Completed" alone means ONLY that it compiled. */
+  function classify(out) {
+    if (!out.trim()) return null;
+    if (BAD_RE.test(out) && !GOOD_RE.test(out)) return "fail";
+    const frac = out.match(/(?:test\s*cases?\s*passed|passed)\D{0,15}(\d+)\s*\/\s*(\d+)/i) || out.match(/(\d+)\s*\/\s*(\d+)\s*(?:test\s*cases?\s*)?passed/i);
+    if (frac) return +frac[1] < +frac[2] ? "fail" : "ok";
+    // compiled and ran: compare what it printed with what was expected
+    const m = out.match(/your\s+(?:code'?s?\s+)?output\s*:?([\s\S]*?)expected\s+output\s*:?([\s\S]*)$/i);
+    if (m && norm(m[1]) && norm(m[2])) return norm(m[1]) === norm(m[2]) ? "ok" : "fail";
+    const rev = out.match(/expected\s+output\s*:?([\s\S]*?)your\s+(?:code'?s?\s+)?output\s*:?([\s\S]*)$/i);
+    if (rev && norm(rev[1]) && norm(rev[2])) return norm(rev[1]) === norm(rev[2]) ? "ok" : "fail";
+    if (GOOD_RE.test(out)) return "ok";
+    return null; // e.g. only "Compilation Completed": do not call it a success or a failure
+  }
+  const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h + ":" + s.length; };
+
+  async function fixTick() {
+    if (fixw.busy || !location.pathname.startsWith("/problems/")) return;
+    const out = readOutput();
+    const h = hash(out);
+    if (fixw.path !== location.pathname) { fixw.path = location.pathname; fixw.base = h; fixw.pending = ""; return; } // new problem
+    if (h === fixw.base) { fixw.pending = ""; return; }
+    if (h !== fixw.pending) { fixw.pending = h; fixw.since = Date.now(); return; }
+    if (Date.now() - fixw.since < 2500) return; // wait until the result stops changing
+    fixw.base = h; fixw.pending = "";
+    if (!out.trim()) return;
+    const verdict = classify(out);
+    if (!verdict) return;
+    const ok = verdict === "ok";
+    fixw.busy = true;
+    try {
+      AIA.overlay.show({ title: ok ? "Solved" : "Run failed", lines: [ok ? "That run succeeded." : "Reading the error and fixing the code..."] });
+      const r = await chrome.runtime.sendMessage({ type: "gfg:autofix", status: ok ? "ok" : "fail" });
+      if (r && r.ok && !ok) AIA.overlay.show({ title: "Code updated", lines: [r.message || "Press Compile & Run again."], actions: [{ label: "OK", onClick: () => AIA.overlay.hide() }] });
+      else if (ok) AIA.overlay.show({ title: "Solved", lines: ["That run succeeded."], actions: [{ label: "OK", onClick: () => AIA.overlay.hide() }] });
+      else AIA.overlay.hide();
+    } catch (e) { AIA.overlay.hide(); } finally { fixw.busy = false; fixw.base = hash(readOutput()); }
+  }
+
+  function startFix() {
+    fixw.base = hash(readOutput()); fixw.pending = ""; fixw.path = location.pathname;
+    if (!fixw.timer) fixw.timer = setInterval(fixTick, 1000);
+    return { ok: true };
+  }
+  function stopFix() {
+    if (fixw.timer) clearInterval(fixw.timer);
+    fixw.timer = null; fixw.busy = false;
+    return { ok: true };
+  }
+
+  AIA.gfg = { classify, detect, detectAny, readQuestion, apply, startWatch, stopWatch, startFix, stopFix, readProblem, insertCode, walker };
 })();

@@ -76,6 +76,7 @@ function render() {
   $("gfgQuiz").hidden = kind !== "quiz";
   $("gfgProblem").hidden = kind !== "problem";
   $("gfgWatch").checked = !!state.gfg.watching;
+  $("gfgAutoFix").checked = !!state.gfg.autoFix;
   for (const id of ["gfgAnalyse", "gfgHintBtn", "gfgPasteBtn"]) $(id).disabled = busy || !!state.pending;
 
   const qz = (connected && state.quiz) || { count: 0 };
@@ -99,6 +100,12 @@ function render() {
 
   const quick = $("quick");
   quick.replaceChildren();
+  if (!busy && !state.pending) {
+    quick.append(h("button", {
+      text: "Explain this question", title: "Reads the question on screen and explains the answer. Clicks nothing.",
+      onclick: () => send("Explain the question that is on screen: say which option is correct and why, and why each other option is wrong. Teach me the idea behind it. Do not click or select anything.", "understand")
+    }));
+  }
   if (!busy && !state.pending && !state.messages.some((m) => m.role === "user")) {
     QUICK.forEach((q) => quick.append(h("button", { text: q, onclick: () => send(q) })));
   }
@@ -171,12 +178,12 @@ async function ensureConnected() {
   catch (e) { showError(e.message); await refresh(); return false; }
 }
 
-async function send(text) {
+async function send(text, mode) {
   const value = (text != null ? text : $("input").value).trim();
   if (!value) return;
   if (!(await ensureConnected())) return;
   $("input").value = "";
-  await act({ type: "aia:ask", text: value, mode: $("taskMode").checked ? "task" : "assist" });
+  await act({ type: "aia:ask", text: value, mode: mode || ($("taskMode").checked ? "task" : "assist") });
 }
 
 $("composer").addEventListener("submit", (e) => { e.preventDefault(); send(); });
@@ -188,8 +195,13 @@ $("mainBtn").onclick = async () => {
   if ($("mainBtn").textContent === "Stop") return act({ type: "aia:stop" });
   if (!(await ensureConnected())) return;
   const qz = (state && state.quiz) || { count: 0 };
-  const kind = state && state.gfg && state.gfg.kind;
-  if (qz.count >= 2) return act({ type: "quiz:run", from: 0, only: false });
+  let kind = state && state.gfg && state.gfg.kind;
+  if (!kind && qz.count < 1) { // editors on other sites often load late: look again
+    try { await call({ type: "aia:connect" }); await refresh(); } catch { /* ignore */ }
+    kind = state && state.gfg && state.gfg.kind;
+  }
+  // one press = analyse, answer, press Next, and repeat (also for pages that show one question at a time)
+  if (qz.count >= 1 && !$("input").value.trim()) return act({ type: "quiz:run", from: 0, only: false });
   if (kind === "problem") return act({ type: "gfg:code", hintOnly: false });
   if ($("input").value.trim()) return send();
   $("input").focus();
@@ -200,10 +212,19 @@ $("approveBtn").onclick = (e) => act({ type: "aia:approve", pendingId: e.current
 $("rejectBtn").onclick = (e) => act({ type: "aia:reject", pendingId: e.currentTarget.dataset.id });
 $("runPlan").onclick = () => act({ type: "aia:runTask" });
 $("replanBtn").onclick = () => act({ type: "aia:replan" });
+// "Don't ask for Next": stored by the browser, read by background.js (default: on)
+chrome.storage.local.get({ autoNext: true }).then((v) => { $("autoNext").checked = !!v.autoNext; });
+$("autoNext").onchange = (e) => chrome.storage.local.set({ autoNext: e.currentTarget.checked });
 $("taskMode").onchange = (e) => act({ type: "aia:setMode", mode: e.currentTarget.checked ? "task" : "assist" });
 
 $("gfgAnalyse").onclick = () => act({ type: "gfg:analyse", autoScroll: false });
 $("gfgWatch").onchange = (e) => act({ type: "gfg:watch", on: e.currentTarget.checked, autoScroll: false });
+$("gfgAutoCode").onchange = async (e) => {
+  const on = e.currentTarget.checked;
+  await chrome.storage.local.set({ autoCode: on });
+  if (on && (await ensureConnected()) && state.gfg.kind === "problem") await act({ type: "gfg:autocode", force: true }); // do it right now
+};
+$("gfgAutoFix").onchange = (e) => act({ type: "gfg:setAutoFix", on: e.currentTarget.checked });
 $("gfgHintBtn").onclick = () => act({ type: "gfg:code", hintOnly: true });
 $("gfgPasteBtn").onclick = async () => {
   const code = $("myCode").value;
@@ -290,5 +311,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   // helper scripts; the page is not read until you send a message or press a button).
   if (state && !state.connected && /(^|\.)geeksforgeeks\.org$/.test(hostOf(tab.url))) {
     await ensureConnected();
+  }
+  // opening a GFG problem: read the description + header and write the code (once per problem)
+  const pref = await chrome.storage.local.get("autoCode");
+  $("gfgAutoCode").checked = pref.autoCode !== false;
+  if (pref.autoCode !== false && state && state.connected && state.gfg.kind === "problem") {
+    await act({ type: "gfg:autocode" });
   }
 })();

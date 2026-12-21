@@ -16,7 +16,8 @@
     "aia:detect": async (m) => ({ ok: true, ...AIA.detector.detect({ kinds: m.kinds, limit: m.limit }) }),
     "aia:describe": async (m) => AIA.actions.describe(m.action),
     "aia:execute": async (m) => AIA.actions.execute(m.action, { expectedUrl: m.expectedUrl }),
-    "aia:stop": async () => { AIA.gfg.stopWatch(); AIA.overlay.hide(); return { ok: true }; },
+    "aia:stop": async () => { AIA.gfg.stopWatch(); AIA.gfg.stopFix(); AIA.overlay.hide(); return { ok: true }; },
+    "gfg:fixwatch": async (m) => (m.on ? AIA.gfg.startFix() : AIA.gfg.stopFix()),
 
     // GeeksforGeeks quizzes use their own reader; every other site uses the generic one
     "quiz:detect": async () => Q().detect(),
@@ -25,8 +26,10 @@
     "quiz:scroll": async (m) => Q().scroll(m.index | 0),
     "quiz:select": async (m) => Q().select(m.index | 0, m.letters),
     "quiz:fill": async (m) => Q().fill(m.index | 0, m.text),
+    // Next / Save & Next / arrow icon. GFG quizzes keep every question on one page, so no clicking there.
+    "quiz:next": async () => (Q() === AIA.quiz ? AIA.quiz.next() : { ok: false, error: "All questions are already on this page." }),
 
-    "gfg:detect": async () => AIA.gfg.detect(),
+    "gfg:detect": async () => AIA.gfg.detectAny(),
     "gfg:readQuestion": async () => AIA.gfg.readQuestion(),
     "gfg:apply": async (m) => AIA.gfg.apply(m.number, m.letters, !!m.autoScroll),
     "gfg:watch": async (m) => (m.on ? AIA.gfg.startWatch(!!m.autoScroll) : AIA.gfg.stopWatch()),
